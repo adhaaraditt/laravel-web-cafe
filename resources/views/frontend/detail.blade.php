@@ -16,7 +16,7 @@
                         @forelse ($topMenus as $topMenu)
                             <a href="{{ route('frontend.menu.detail', $topMenu) }}" class="flex gap-4 items-center group">
                                 <div class="w-16 h-16 rounded-xl overflow-hidden bg-surface-container-high flex-shrink-0">
-                                    <img class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" src="{{ $topMenu->image_url }}" alt="{{ $topMenu->name }}" loading="lazy">
+                                    <img class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" src="{{ $topMenu->image_url }}" alt="{{ $topMenu->name }}" loading="lazy" decoding="async">
                                 </div>
                                 <div>
                                     <h4 class="font-label-md text-label-md">{{ $topMenu->name }}</h4>
@@ -62,7 +62,8 @@
                                 class="w-full h-full object-cover"
                                 src="{{ $menu->image_url }}"
                                 alt="{{ $menu->name }}"
-                                loading="lazy"
+                                fetchpriority="high"
+                                decoding="async"
                                 onerror="this.style.display='none';this.parentElement.innerHTML+='<div class=&quot;w-full h-full flex items-center justify-center bg-secondary/10 text-primary&quot;><span class=&quot;material-symbols-outlined text-7xl&quot; data-icon=&quot;restaurant&quot;>restaurant</span></div>'"
                             >
                         </div>
@@ -110,7 +111,7 @@
                     </div>
                 </div>
 
-                <section class="pt-section-gap">
+                <section class="lazy-section pt-section-gap">
                     <h2 class="font-headline-md text-headline-md text-primary mb-6">Produk Serupa</h2>
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter">
                         @if ($relatedMenus->isEmpty())
@@ -123,7 +124,7 @@
                             <article class="group relative overflow-hidden bg-surface-container rounded-xl border border-secondary/10 transition-all duration-500 hover:shadow-xl">
                                 <a href="{{ route('frontend.menu.detail', $relatedMenu) }}" class="block">
                                     <div class="aspect-square overflow-hidden bg-surface-container-high">
-                                        <img class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" src="{{ $relatedMenu->image_url }}" alt="{{ $relatedMenu->name }}" loading="lazy">
+                                        <img class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" src="{{ $relatedMenu->image_url }}" alt="{{ $relatedMenu->name }}" loading="lazy" decoding="async">
                                     </div>
                                 </a>
                                 <div class="p-6">

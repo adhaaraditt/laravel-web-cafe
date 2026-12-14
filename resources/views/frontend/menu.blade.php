@@ -53,14 +53,15 @@
                         $isAvailable = $menu->status === 'tersedia' && $menu->stock > 0;
                     @endphp
 
-                    <article class="group relative overflow-hidden bg-surface-container rounded-xl border border-secondary/10 transition-all duration-500 hover:shadow-xl">
+                    <article class="lazy-card group relative overflow-hidden bg-surface-container rounded-xl border border-secondary/10 transition-all duration-500 hover:shadow-xl">
                         <a href="{{ route('frontend.menu.detail', $menu) }}" class="block">
                             <div class="aspect-square overflow-hidden bg-surface-container-high">
                                 <img
                                     alt="{{ $menu->name }}"
                                     class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                                     src="{{ $menu->image_url }}"
-                                    loading="lazy"
+                                    loading="{{ $loop->index < 3 ? 'eager' : 'lazy' }}"
+                                    decoding="async"
                                     onerror="this.parentElement.innerHTML='<div class=&quot;w-full h-full flex items-center justify-center bg-secondary/10 text-primary&quot;><span class=&quot;material-symbols-outlined text-6xl&quot; data-icon=&quot;restaurant&quot;>restaurant</span></div>'"
                                 >
                             </div>

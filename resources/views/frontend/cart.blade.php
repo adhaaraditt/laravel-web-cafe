@@ -125,7 +125,7 @@ function renderCart() {
         var itemTotal = item.price * item.qty;
         subtotal += itemTotal;
         var imageHtml = item.image
-            ? '<img class="w-full h-full object-cover" src="' + item.image + '" alt="' + item.name + '">'
+            ? '<img class="w-full h-full object-cover" src="' + item.image + '" alt="' + item.name + '" loading="lazy" decoding="async">'
             : '<div class="w-full h-full flex items-center justify-center bg-secondary/10 text-primary"><span class="material-symbols-outlined text-4xl" data-icon="restaurant">restaurant</span></div>';
 
         itemsHtml += '<div class="flex flex-col md:flex-row gap-6 p-6 rounded-xl bg-surface-container-low border border-secondary/20 transition-all hover:bg-surface-container">'

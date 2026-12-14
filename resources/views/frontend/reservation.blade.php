@@ -13,6 +13,8 @@
         <img class="w-full h-full object-cover brightness-50 will-change-transform"
             data-parallax="0.35"
             data-parallax-scale="1.18"
+            fetchpriority="high"
+            decoding="async"
             src="{{ asset('images/coffith-bar.jpg') }}"
             alt="Bar coffith Coffee & Kitchen" />
     </div>
@@ -27,7 +29,7 @@ Jangan lewatkan kesempatan untuk menikmati hidangan dan kopi terbaik kami.
 </section>
 
 <!-- Reservation Form Section -->
-<section class="py-section-gap px-container-margin-mobile md:px-container-margin-desktop max-w-[1280px] mx-auto fade-in">
+<section class="lazy-section py-section-gap px-container-margin-mobile md:px-container-margin-desktop max-w-[1280px] mx-auto fade-in">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-stretch">
         <!-- Reservation Guidance -->
         <div class="lg:col-span-4 flex flex-col">
@@ -72,7 +74,7 @@ Jangan lewatkan kesempatan untuk menikmati hidangan dan kopi terbaik kami.
                 </ul>
             </div>
             <div class="mt-6 flex-1 min-h-[220px] lg:min-h-0 relative">
-                <img class="absolute inset-0 w-full h-full object-cover rounded-xl shadow-[0px_20px_40px_rgba(53,64,36,0.04)] border border-outline-variant/30" src="{{ asset('images/coffith-interior.jpg') }}" alt="Suasana Coffith">
+                <img class="absolute inset-0 w-full h-full object-cover rounded-xl shadow-[0px_20px_40px_rgba(53,64,36,0.04)] border border-outline-variant/30" src="{{ asset('images/coffith-interior.jpg') }}" alt="Suasana Coffith" loading="lazy" decoding="async">
             </div>
         </div>
         <!-- Form Canvas -->
@@ -177,6 +179,7 @@ Jangan lewatkan kesempatan untuk menikmati hidangan dan kopi terbaik kami.
                                 class="w-24 h-24 object-cover rounded-lg"
                                 src="{{ $menu->image_url }}"
                                 loading="lazy"
+                                decoding="async"
                                 onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"
                             >
                             <div class="w-24 h-24 rounded-lg bg-secondary/10 items-center justify-center text-primary" style="display:none">

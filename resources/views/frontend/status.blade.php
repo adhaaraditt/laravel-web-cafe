@@ -37,7 +37,7 @@
         <div class="grid grid-cols-1 md:grid-cols-12 gap-gutter">
             <div class="md:col-span-8 bg-surface-container-high rounded-xl p-8 border border-secondary/20 flex flex-col md:flex-row gap-8 items-start relative">
                 <div class="w-full md:w-1/3 aspect-square rounded-lg overflow-hidden shrink-0">
-                    <img class="w-full h-full object-cover" src="{{ asset('images/coffith-exterior.jpg') }}" alt="cOffith Coffee & Kitchen" />
+                    <img class="w-full h-full object-cover" src="{{ asset('images/coffith-exterior.jpg') }}" alt="cOffith Coffee & Kitchen" loading="lazy" decoding="async" />
                 </div>
 
                 <div class="flex-1 space-y-6">

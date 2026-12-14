@@ -5,8 +5,12 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
         <meta charset="utf-8" />
         <title>@yield('title', 'Saji - Pengalaman Kuliner Eksklusif')</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-        <script src="https://app.sandbox.midtrans.com/snap/snap.js" data-client-key="{{ config('midtrans.client_key') }}"></script>
+        @if (request()->routeIs('frontend.status'))
+                <script src="https://app.sandbox.midtrans.com/snap/snap.js" data-client-key="{{ config('midtrans.client_key') }}"></script>
+        @endif
         <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet" />
         <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
         <script id="tailwind-config">
@@ -129,6 +133,33 @@
                 .fade-in.visible {
                         opacity: 1;
                         transform: translateY(0);
+                }
+
+                .lazy-section {
+                        content-visibility: auto;
+                        contain-intrinsic-size: auto 560px;
+                }
+
+                .lazy-card {
+                        content-visibility: auto;
+                        contain-intrinsic-size: auto 400px;
+                }
+
+                @keyframes lazy-shimmer {
+                        0% { background-position: 200% 0; }
+                        100% { background-position: -200% 0; }
+                }
+
+                img[loading="lazy"] {
+                        background: linear-gradient(90deg, #f5e6d3 25%, #fff2e1 50%, #f5e6d3 75%);
+                        background-size: 200% 100%;
+                        animation: lazy-shimmer 1.4s ease-in-out infinite;
+                        transition: opacity 0.35s ease, transform 0.5s ease;
+                }
+
+                img[loading="lazy"].is-loaded {
+                        background: transparent;
+                        animation: none;
                 }
 
                 @view-transition {
@@ -967,6 +998,21 @@
                         document.querySelectorAll('.fade-in').forEach(el => {
                                 fadeObserver.observe(el);
                         });
+
+                        function wireLazyImage(img) {
+                                if (img.complete && img.naturalWidth > 0) {
+                                        img.classList.add('is-loaded');
+                                        return;
+                                }
+                                img.addEventListener('load', function() {
+                                        img.classList.add('is-loaded');
+                                }, { once: true });
+                                img.addEventListener('error', function() {
+                                        img.classList.add('is-loaded');
+                                }, { once: true });
+                        }
+
+                        document.querySelectorAll('img[loading="lazy"]').forEach(wireLazyImage);
 
                         const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
                         const parallaxSections = Array.from(document.querySelectorAll('[data-parallax-section]'));

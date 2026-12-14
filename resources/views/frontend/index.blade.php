@@ -8,6 +8,8 @@
             <img class="w-full h-full object-cover object-[center_60%] will-change-transform"
                 data-parallax="0.38"
                 data-parallax-scale="1.18"
+                fetchpriority="high"
+                decoding="async"
                 alt="Eksterior coffith Coffee & Kitchen"
                 src="{{ asset('images/coffith-exterior.jpg') }}" />
             <div class="absolute inset-0 bg-black/40"></div>
@@ -49,7 +51,7 @@
     </section>
 
     <!-- Menu Grid -->
-    <section class="pb-section-gap px-container-margin-mobile md:px-container-margin-desktop max-w-[1280px] mx-auto fade-in">
+    <section class="lazy-section pb-section-gap px-container-margin-mobile md:px-container-margin-desktop max-w-[1280px] mx-auto fade-in">
         <div class="flex flex-col md:flex-row justify-between items-end mb-8 gap-4">
             <div>
                 <h2 class="font-headline-lg text-headline-lg mb-2">Menu Pilihan</h2>
@@ -67,7 +69,9 @@
                     <div class="aspect-square overflow-hidden bg-surface-container-high">
                         <img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                             src="{{ $menu->image_url }}"
-                            alt="{{ $menu->name }}">
+                            alt="{{ $menu->name }}"
+                            loading="lazy"
+                            decoding="async">
                     </div>
                     <div class="p-3 md:p-4">
                         <div class="font-label-sm text-label-sm text-on-surface-variant mb-1">{{ $menu->category ?? 'Umum' }}</div>
