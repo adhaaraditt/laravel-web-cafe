@@ -7,6 +7,9 @@ use App\Models\Menu;
 use App\Models\Reservation;
 use App\Models\Sale;
 use App\Models\User;
+use Dompdf\Dompdf;
+use Dompdf\Options;
+use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
@@ -48,10 +51,15 @@ class DashboardController extends Controller
         return view('backend.admin.sales');
     }
 
-    public function salesExportPdf()
+    public function salesExportPdf(Request $request)
     {
-        $from = request('from', today()->subDays(30)->toDateString());
-        $to = request('to', today()->toDateString());
+        $validated = $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $from = $validated['from'] ?? today()->subDays(30)->toDateString();
+        $to = $validated['to'] ?? today()->toDateString();
 
         $sales = Sale::whereDate('created_at', '>=', $from)
             ->whereDate('created_at', '<=', $to)
@@ -62,7 +70,10 @@ class DashboardController extends Controller
 
         $html = view('backend.admin.pdf_sales', compact('sales', 'from', 'to', 'totalRevenue', 'totalOrders'))->render();
 
-        $dompdf = new \Dompdf\Dompdf();
+        $options = new Options();
+        $options->setIsRemoteEnabled(false);
+
+        $dompdf = new Dompdf($options);
         $dompdf->loadHtml($html);
         $dompdf->setPaper('A4', 'landscape');
         $dompdf->render();

@@ -117,6 +117,11 @@ class UserController extends Controller
 
     public function destroy(User $user)
     {
+        if ((int) $user->getKey() === (int) auth()->id()) {
+            return redirect()->route('admin.users.index')
+                ->with('error', 'Anda tidak dapat menghapus akun sendiri.');
+        }
+
         $user->delete();
 
         return redirect()->route('admin.users.index')

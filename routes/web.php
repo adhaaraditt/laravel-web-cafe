@@ -57,7 +57,7 @@ Route::post('/keranjang/notification', [FrontendController::class, 'cartNotifica
 Route::get('/masuk', function () {
     return view('frontend.login');
 })->name('login');
-Route::post('/masuk', [AuthController::class, 'customerLogin'])->name('frontend.login.submit');
+Route::post('/masuk', [AuthController::class, 'customerLogin'])->middleware('throttle:20,1')->name('frontend.login.submit');
 Route::get('/daftar', function () {
     return view('frontend.register');
 })->name('frontend.register');

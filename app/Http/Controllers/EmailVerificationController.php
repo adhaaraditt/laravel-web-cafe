@@ -32,6 +32,7 @@ class EmailVerificationController extends Controller
 
         if (! $request->user()) {
             auth()->login($user);
+            $request->session()->regenerate();
         }
 
         return redirect()->route('frontend.reservation')

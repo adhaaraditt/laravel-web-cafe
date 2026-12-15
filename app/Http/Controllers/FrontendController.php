@@ -103,9 +103,9 @@ class FrontendController extends Controller
     public function cartCheckout(Request $request)
     {
         $data = $request->validate([
-            'items' => ['required', 'array', 'min:1'],
+            'items' => ['required', 'array', 'min:1', 'max:50'],
             'items.*.id' => ['required', 'integer', 'exists:menu,id_menu'],
-            'items.*.qty' => ['required', 'integer', 'min:1'],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:999'],
             'items.*.notes' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -224,8 +224,7 @@ class FrontendController extends Controller
             try {
                 $this->setupMidtrans();
                 $status = \Midtrans\Transaction::status($sale->kode);
-                $txStatus = $status->transaction_status ?? '';
-                if (in_array($txStatus, ['settlement', 'capture'])) {
+                if ($this->isMidtransPaid($status) && $this->midtransAmountMatches($status, (int) $sale->total)) {
                     $sale->update(['status_pembayaran' => 'settlement']);
                 }
             } catch (\Exception $e) {
@@ -241,48 +240,75 @@ class FrontendController extends Controller
 
     public function cartNotification(Request $request)
     {
+        if (! $this->verifyMidtransSignature($request)) {
+            Log::warning('Midtrans cart webhook rejected: invalid signature', [
+                'order_id' => $request->input('order_id'),
+                'ip' => $request->ip(),
+            ]);
+
+            return response('Invalid signature', 403);
+        }
+
         $this->setupMidtrans();
 
-        $notification = new \Midtrans\Notification();
-        $status = $notification->transaction_status;
-        $orderId = $notification->order_id;
+        try {
+            $notification = new \Midtrans\Notification();
+        } catch (\Throwable $e) {
+            Log::warning('Midtrans cart webhook failed to fetch transaction status: ' . $e->getMessage());
 
-        $sale = Sale::where('kode', $orderId)->first();
-        if (!$sale) {
+            return response('Invalid notification', 400);
+        }
+
+        $status = (string) ($notification->transaction_status ?? '');
+        $orderId = (string) ($notification->order_id ?? '');
+
+        if ($orderId === '') {
             return response('OK', 200);
         }
 
-        $statusMap = [
-            'settlement' => 'settlement',
-            'capture' => 'settlement',
-            'pending' => 'pending',
-            'deny' => 'deny',
-            'cancel' => 'cancel',
-            'expire' => 'expire',
-        ];
-
-        $newStatus = $statusMap[$status] ?? null;
+        $newStatus = match (true) {
+            $this->isMidtransPaid($notification) => 'settlement',
+            $status === 'pending' => 'pending',
+            in_array($status, ['deny', 'cancel', 'expire'], true) => $status,
+            default => null,
+        };
 
         if ($newStatus === null) {
             return response('OK', 200);
         }
 
-        // Settlement is final: a replayed or out-of-order notification must not undo a paid order.
-        if ($sale->status_pembayaran === 'settlement') {
-            return response('OK', 200);
-        }
+        DB::transaction(function () use ($orderId, $newStatus, $notification) {
+            $sale = Sale::where('kode', $orderId)->lockForUpdate()->first();
+            if (! $sale) {
+                return;
+            }
 
-        // A failed payment is final too: do not revive it, and do not restore stock twice.
-        if (in_array($sale->status_pembayaran, ['deny', 'cancel', 'expire'], true)) {
-            return response('OK', 200);
-        }
+            if ($sale->status_pembayaran === 'settlement') {
+                return;
+            }
 
-        if ($sale->status_pembayaran === 'pending'
-            && in_array($newStatus, ['deny', 'cancel', 'expire'], true)) {
-            $this->restoreSaleStock($sale);
-        }
+            if (in_array($sale->status_pembayaran, ['deny', 'cancel', 'expire'], true)) {
+                return;
+            }
 
-        $sale->update(['status_pembayaran' => $newStatus]);
+            if ($newStatus === 'settlement' && ! $this->midtransAmountMatches($notification, (int) $sale->total)) {
+                Log::warning('Midtrans cart webhook amount mismatch', [
+                    'sale_id' => $sale->id,
+                    'order_id' => $orderId,
+                    'expected' => (int) $sale->total,
+                    'actual' => (int) round((float) ($notification->gross_amount ?? 0)),
+                ]);
+
+                return;
+            }
+
+            if ($sale->status_pembayaran === 'pending'
+                && in_array($newStatus, ['deny', 'cancel', 'expire'], true)) {
+                $this->restoreSaleStock($sale);
+            }
+
+            $sale->update(['status_pembayaran' => $newStatus]);
+        });
 
         return response('OK', 200);
     }

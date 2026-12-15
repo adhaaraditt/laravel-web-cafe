@@ -43,7 +43,8 @@ class AuthController extends Controller
                 ->withErrors(['email' => 'Email atau kata sandi tidak valid.']);
         }
 
-        Auth::login($user, true);
+        Auth::login($user, $user->role === 'pelanggan');
+        $request->session()->regenerate();
 
         RateLimiter::clear($throttleKey);
 
@@ -82,6 +83,7 @@ class AuthController extends Controller
         ]);
 
         Auth::login($user, true);
+        $request->session()->regenerate();
 
         $sent = true;
 
@@ -138,6 +140,7 @@ class AuthController extends Controller
             }
 
             $user->update(['password' => Hash::make($request->input('new_password'))]);
+            $request->session()->regenerate();
 
             return back()->with('success', 'Kata sandi berhasil diubah.');
         }
@@ -251,7 +254,8 @@ class AuthController extends Controller
             'login_terakhir' => now(),
         ]);
 
-        Auth::login($user, true);
+        Auth::login($user, $user->role === 'pelanggan');
+        $request->session()->regenerate();
 
         Audit::log('auth.google.success', ['email' => $user->email, 'role' => $user->role]);
 

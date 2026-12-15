@@ -70,9 +70,9 @@ class ReservationController extends Controller
             'time' => ['required', 'date_format:H:i', 'in:12:00,13:00,14:00,15:00,16:00,17:00,18:00,19:00,20:00,20:30'],
             'table_number' => ['required', 'integer', 'min:1', 'max:15'],
             'notes' => ['nullable', 'string', 'max:1000'],
-            'order_items' => ['nullable', 'array'],
+            'order_items' => ['nullable', 'array', 'max:50'],
             'order_items.*.id' => ['required', 'integer', 'exists:menu,id_menu'],
-            'order_items.*.qty' => ['required', 'integer', 'min:1'],
+            'order_items.*.qty' => ['required', 'integer', 'min:1', 'max:999'],
         ]);
 
         $totalAmount = 0;
@@ -475,36 +475,36 @@ class ReservationController extends Controller
 
     public function updateStatusBackend(Request $request, int $id)
     {
-        $reservation = Reservation::findOrFail($id);
-
         $data = $request->validate([
             'status' => ['nullable', 'string', 'in:pending,confirmed,completed,cancelled'],
             'dp_status' => ['nullable', 'string', 'in:unpaid,paid,lunas'],
         ]);
 
-        $updateData = [];
-        if (isset($data['status'])) {
-            $updateData['status_reservasi'] = $data['status'];
-        }
-        if (isset($data['dp_status'])) {
-            $updateData['status_dp'] = $data['dp_status'];
-        }
-
-        if (isset($updateData['status_reservasi']) && $updateData['status_reservasi'] === 'completed') {
-            $updateData['status_dp'] = 'lunas';
-        }
-
-        if (isset($updateData['status_dp']) && $updateData['status_dp'] === 'lunas') {
-            if ($reservation->status_reservasi === 'pending') {
-                $updateData['status_reservasi'] = 'confirmed';
-            }
-        }
-
-        $previousStatus = $reservation->status_reservasi;
-        $newStatus = $updateData['status_reservasi'] ?? $previousStatus;
-
         try {
-            DB::transaction(function () use ($reservation, $updateData, $previousStatus, $newStatus) {
+            DB::transaction(function () use ($id, $data) {
+                $reservation = Reservation::whereKey($id)->lockForUpdate()->firstOrFail();
+
+                $updateData = [];
+                if (isset($data['status'])) {
+                    $updateData['status_reservasi'] = $data['status'];
+                }
+                if (isset($data['dp_status'])) {
+                    $updateData['status_dp'] = $data['dp_status'];
+                }
+
+                if (isset($updateData['status_reservasi']) && $updateData['status_reservasi'] === 'completed') {
+                    $updateData['status_dp'] = 'lunas';
+                }
+
+                if (isset($updateData['status_dp']) && $updateData['status_dp'] === 'lunas') {
+                    if ($reservation->status_reservasi === 'pending') {
+                        $updateData['status_reservasi'] = 'confirmed';
+                    }
+                }
+
+                $previousStatus = $reservation->status_reservasi;
+                $newStatus = $updateData['status_reservasi'] ?? $previousStatus;
+
                 // Reactivating a cancelled reservation takes its stock back, so that
                 // cancelled -> confirmed -> cancelled cannot return the same stock twice.
                 if ($previousStatus === 'cancelled' && $newStatus !== 'cancelled') {
@@ -529,51 +529,84 @@ class ReservationController extends Controller
 
     public function notificationHandler(Request $request)
     {
+        if (! $this->verifyMidtransSignature($request)) {
+            Log::warning('Midtrans reservation webhook rejected: invalid signature', [
+                'order_id' => $request->input('order_id'),
+                'ip' => $request->ip(),
+            ]);
+
+            return response('Invalid signature', 403);
+        }
+
         $this->setupMidtrans();
 
-        $notification = new \Midtrans\Notification();
+        try {
+            $notification = new \Midtrans\Notification();
+        } catch (\Throwable $e) {
+            Log::warning('Midtrans reservation webhook failed to fetch transaction status: ' . $e->getMessage());
 
-        $status = $notification->transaction_status;
-        $orderId = $notification->order_id;
+            return response('Invalid notification', 400);
+        }
 
-        $isDp = (bool) preg_match('/-DP(-\d+)?$/', $orderId);
-        $isLunas = (bool) preg_match('/-LUNAS(-\d+)?$/', $orderId);
+        $status = (string) ($notification->transaction_status ?? '');
+        $orderId = (string) ($notification->order_id ?? '');
 
-        // Extract base reservation code by removing the suffix
-        $baseOrderId = preg_replace('/-(DP|LUNAS)(-\d+)?$/', '', $orderId);
-
-        $reservation = Reservation::where('kode_reservasi', $baseOrderId)->first();
-
-        if (!$reservation) {
+        if ($orderId === '') {
             return response('OK', 200);
         }
 
-        $previousStatus = $reservation->status_reservasi;
-        $settled = $status === 'settlement' || $status === 'capture';
+        $isDp = (bool) preg_match('/-DP(-\d+)?$/', $orderId);
+        $isLunas = (bool) preg_match('/-LUNAS(-\d+)?$/', $orderId);
+        $baseOrderId = preg_replace('/-(DP|LUNAS)(-\d+)?$/', '', $orderId);
+
+        $settled = $this->isMidtransPaid($notification);
         $failed = in_array($status, ['deny', 'cancel', 'expire'], true);
 
-        $update = [];
-
-        if ($isDp) {
-            if ($settled) {
-                $update = ['status_dp' => 'paid', 'status_reservasi' => 'confirmed'];
-            } elseif ($failed) {
-                $update = ['status_reservasi' => 'cancelled'];
-            }
-        } elseif ($isLunas) {
-            if ($settled) {
-                $update = ['status_dp' => 'lunas'];
-            }
-        } elseif ($settled) {
-            $update = ['status_reservasi' => 'confirmed'];
-        } elseif ($failed) {
-            $update = ['status_reservasi' => 'cancelled'];
-        }
-
-        $targetStatus = $update['status_reservasi'] ?? $previousStatus;
-
         try {
-            DB::transaction(function () use ($reservation, $update, $previousStatus, $targetStatus) {
+            DB::transaction(function () use ($baseOrderId, $orderId, $isDp, $isLunas, $settled, $failed, $notification) {
+                $reservation = Reservation::where('kode_reservasi', $baseOrderId)->lockForUpdate()->first();
+                if (! $reservation) {
+                    return;
+                }
+
+                if ($settled) {
+                    $expectedAmount = $isDp
+                        ? (int) $reservation->jumlah_dp
+                        : ($isLunas ? (int) $reservation->sisa_pembayaran : (int) $reservation->total_harga);
+
+                    if (! $this->midtransAmountMatches($notification, $expectedAmount)) {
+                        Log::warning('Midtrans reservation webhook amount mismatch', [
+                            'reservation_id' => $reservation->id,
+                            'order_id' => $orderId,
+                            'expected' => $expectedAmount,
+                            'actual' => (int) round((float) ($notification->gross_amount ?? 0)),
+                        ]);
+
+                        return;
+                    }
+                }
+
+                $previousStatus = $reservation->status_reservasi;
+                $update = [];
+
+                if ($isDp) {
+                    if ($settled) {
+                        $update = ['status_dp' => 'paid', 'status_reservasi' => 'confirmed'];
+                    } elseif ($failed) {
+                        $update = ['status_reservasi' => 'cancelled'];
+                    }
+                } elseif ($isLunas) {
+                    if ($settled) {
+                        $update = ['status_dp' => 'lunas'];
+                    }
+                } elseif ($settled) {
+                    $update = ['status_reservasi' => 'confirmed'];
+                } elseif ($failed) {
+                    $update = ['status_reservasi' => 'cancelled'];
+                }
+
+                $targetStatus = $update['status_reservasi'] ?? $previousStatus;
+
                 // Reactivating a cancelled reservation takes its stock back, so a
                 // cancelled -> confirmed -> cancelled cycle cannot return it twice.
                 if ($previousStatus === 'cancelled' && $targetStatus !== 'cancelled') {
@@ -592,7 +625,7 @@ class ReservationController extends Controller
                 }
             });
         } catch (BusinessException $e) {
-            Log::warning('Reservasi ' . $reservation->kode_reservasi . ' gagal memakai stok lagi: ' . $e->getMessage());
+            Log::warning('Reservasi ' . $baseOrderId . ' gagal memakai stok lagi: ' . $e->getMessage());
 
             return response('OK', 200);
         }
@@ -610,36 +643,39 @@ class ReservationController extends Controller
 
     public function cancel(int $id)
     {
-        $reservation = Reservation::findOrFail($id);
+        $result = DB::transaction(function () use ($id) {
+            $reservation = Reservation::whereKey($id)->lockForUpdate()->firstOrFail();
 
-        abort_unless((int) $reservation->user_id === (int) auth()->id(), 403);
+            abort_unless((int) $reservation->user_id === (int) auth()->id(), 403);
 
-        if ($reservation->status_reservasi === 'cancelled') {
-            return redirect()->back()->with('info', 'Reservasi sudah dibatalkan sebelumnya.');
-        }
+            if ($reservation->status_reservasi === 'cancelled') {
+                return ['type' => 'info', 'message' => 'Reservasi sudah dibatalkan sebelumnya.'];
+            }
 
-        if (!in_array($reservation->status_reservasi, ['pending', 'confirmed'], true)) {
-            return redirect()->back()->with('error', 'Reservasi tidak dapat dibatalkan.');
-        }
+            if (! in_array($reservation->status_reservasi, ['pending', 'confirmed'], true)) {
+                return ['type' => 'error', 'message' => 'Reservasi tidak dapat dibatalkan.'];
+            }
 
-        $update = ['status_reservasi' => 'cancelled'];
+            $update = ['status_reservasi' => 'cancelled'];
 
-        $reservationDate = \Carbon\Carbon::parse($reservation->tanggal_reservasi);
-        $threshold = now()->addDays(3)->startOfDay();
+            $reservationDate = \Carbon\Carbon::parse($reservation->tanggal_reservasi);
+            $threshold = now()->addDays(3)->startOfDay();
 
-        if ($reservationDate->isBefore($threshold)) {
-            $update['biaya_pembatalan'] = 50000;
-        }
+            if ($reservationDate->isBefore($threshold)) {
+                $update['biaya_pembatalan'] = 50000;
+            }
 
-        $reservation->update($update);
+            $reservation->update($update);
+            $this->restoreReservationStock($reservation);
 
-        $this->restoreReservationStock($reservation);
+            $message = ($update['biaya_pembatalan'] ?? false)
+                ? 'Reservasi berhasil dibatalkan. Dikenakan charge Rp 50.000 karena pembatalan kurang dari 3 hari sebelum reservasi.'
+                : 'Reservasi berhasil dibatalkan.';
 
-        $message = $update['biaya_pembatalan'] ?? false
-            ? 'Reservasi berhasil dibatalkan. Dikenakan charge Rp 50.000 karena pembatalan kurang dari 3 hari sebelum reservasi.'
-            : 'Reservasi berhasil dibatalkan.';
+            return ['type' => 'success', 'message' => $message];
+        });
 
-        return redirect()->back()->with('success', $message);
+        return redirect()->back()->with($result['type'], $result['message']);
     }
 
     private function restoreReservationStock(Reservation $reservation): void

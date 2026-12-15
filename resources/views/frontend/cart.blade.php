@@ -117,36 +117,59 @@ function renderCart() {
     emptyState.classList.add('hidden');
     cartContent.classList.remove('hidden');
 
+    function escapeHtml(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function safeImageUrl(url) {
+        var trimmed = String(url || '').trim();
+        if (/^(https?:\/\/|\/)/i.test(trimmed)) {
+            return escapeHtml(trimmed);
+        }
+        return '';
+    }
+
     var itemsHtml = '';
     var subtotal = 0;
 
     for (var i = 0; i < cart.length; i++) {
         var item = cart[i];
-        var itemTotal = item.price * item.qty;
+        var itemId = parseInt(item.id, 10) || 0;
+        var itemQty = parseInt(item.qty, 10) || 1;
+        var itemPrice = Number(item.price) || 0;
+        var itemName = escapeHtml(item.name);
+        var itemNotes = escapeHtml(item.notes || '');
+        var itemImg = safeImageUrl(item.image);
+        var itemTotal = itemPrice * itemQty;
         subtotal += itemTotal;
-        var imageHtml = item.image
-            ? '<img class="w-full h-full object-cover" src="' + item.image + '" alt="' + item.name + '" loading="lazy" decoding="async">'
+        var imageHtml = itemImg
+            ? '<img class="w-full h-full object-cover" src="' + itemImg + '" alt="' + itemName + '" loading="lazy" decoding="async">'
             : '<div class="w-full h-full flex items-center justify-center bg-secondary/10 text-primary"><span class="material-symbols-outlined text-4xl" data-icon="restaurant">restaurant</span></div>';
 
         itemsHtml += '<div class="flex flex-col md:flex-row gap-6 p-6 rounded-xl bg-surface-container-low border border-secondary/20 transition-all hover:bg-surface-container">'
             + '<div class="w-full md:w-32 h-32 rounded-lg overflow-hidden flex-shrink-0">' + imageHtml + '</div>'
             + '<div class="flex flex-col flex-grow justify-between">'
             + '<div class="flex justify-between items-start">'
-            + '<div><h3 class="font-headline-md text-headline-md text-on-surface">' + item.name + '</h3></div>'
+            + '<div><h3 class="font-headline-md text-headline-md text-on-surface">' + itemName + '</h3></div>'
             + '<p class="font-headline-md text-headline-md text-primary">Rp ' + formatPrice(itemTotal) + '</p>'
             + '</div>'
             + '<div class="flex justify-between items-center mt-4">'
             + '<div class="flex items-center gap-4 bg-surface-container-highest rounded-full px-4 py-2">'
-            + '<button class="text-primary hover:opacity-70 transition-opacity" onclick="updateQty(' + item.id + ', -1)"><span class="material-symbols-outlined" data-icon="remove">remove</span></button>'
-            + '<span class="font-label-md text-label-md w-6 text-center">' + item.qty + '</span>'
-            + '<button class="text-primary hover:opacity-70 transition-opacity" onclick="updateQty(' + item.id + ', 1)"><span class="material-symbols-outlined" data-icon="add">add</span></button>'
+            + '<button class="text-primary hover:opacity-70 transition-opacity" onclick="updateQty(' + itemId + ', -1)"><span class="material-symbols-outlined" data-icon="remove">remove</span></button>'
+            + '<span class="font-label-md text-label-md w-6 text-center">' + itemQty + '</span>'
+            + '<button class="text-primary hover:opacity-70 transition-opacity" onclick="updateQty(' + itemId + ', 1)"><span class="material-symbols-outlined" data-icon="add">add</span></button>'
             + '</div>'
-            + '<button class="text-error font-label-sm text-label-sm flex items-center gap-1 hover:underline transition-all" onclick="removeFromCart(' + item.id + ')">'
+            + '<button class="text-error font-label-sm text-label-sm flex items-center gap-1 hover:underline transition-all" onclick="removeFromCart(' + itemId + ')">'
             + '<span class="material-symbols-outlined text-[18px]" data-icon="delete">delete</span> Hapus'
             + '</button>'
             + '</div>'
             + '<div class="mt-3">'
-            + '<textarea class="w-full bg-surface-container-highest rounded-xl px-4 py-3 font-body-md text-body-md text-on-surface placeholder-on-surface-variant border border-secondary/20 focus:outline-none focus:border-primary resize-none" rows="2" placeholder="Catatan (opsional)..." oninput="updateNotes(' + item.id + ', this.value)">' + (item.notes || '') + '</textarea>'
+            + '<textarea class="w-full bg-surface-container-highest rounded-xl px-4 py-3 font-body-md text-body-md text-on-surface placeholder-on-surface-variant border border-secondary/20 focus:outline-none focus:border-primary resize-none" rows="2" placeholder="Catatan (opsional)..." oninput="updateNotes(' + itemId + ', this.value)">' + itemNotes + '</textarea>'
             + '</div>'
             + '</div>'
             + '</div>';
@@ -167,11 +190,11 @@ function renderCart() {
 
     var checkoutContainer = document.getElementById('checkout-items');
     checkoutContainer.innerHTML = cart.map(function(item, idx) {
-        return '<input type="hidden" name="items[' + idx + '][id]" value="' + item.id + '">'
-            + '<input type="hidden" name="items[' + idx + '][name]" value="' + item.name + '">'
-            + '<input type="hidden" name="items[' + idx + '][qty]" value="' + item.qty + '">'
-            + '<input type="hidden" name="items[' + idx + '][price]" value="' + item.price + '">'
-            + '<input type="hidden" name="items[' + idx + '][notes]" value="' + (item.notes || '') + '">';
+        return '<input type="hidden" name="items[' + idx + '][id]" value="' + (parseInt(item.id, 10) || 0) + '">'
+            + '<input type="hidden" name="items[' + idx + '][name]" value="' + escapeHtml(item.name) + '">'
+            + '<input type="hidden" name="items[' + idx + '][qty]" value="' + (parseInt(item.qty, 10) || 1) + '">'
+            + '<input type="hidden" name="items[' + idx + '][price]" value="' + (Number(item.price) || 0) + '">'
+            + '<input type="hidden" name="items[' + idx + '][notes]" value="' + escapeHtml(item.notes || '') + '">';
     }).join('');
 }
 

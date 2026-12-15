@@ -36,7 +36,11 @@ class KasirController extends Controller
 
     public function report(Request $request)
     {
-        $date = $request->query('date', today()->toDateString());
+        $validated = $request->validate([
+            'date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $date = $validated['date'] ?? today()->toDateString();
 
         $sales = Sale::whereDate('created_at', $date)->get();
 
@@ -102,9 +106,9 @@ class KasirController extends Controller
     public function orderCheckout(Request $request)
     {
         $data = $request->validate([
-            'items' => ['required', 'array', 'min:1'],
+            'items' => ['required', 'array', 'min:1', 'max:50'],
             'items.*.id' => ['required', 'integer', 'exists:menu,id_menu'],
-            'items.*.qty' => ['required', 'integer', 'min:1'],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:999'],
             'items.*.notes' => ['nullable', 'string', 'max:500'],
             'payment_method' => ['nullable', 'string'],
             'customer_name' => ['nullable', 'string', 'max:255'],
@@ -222,7 +226,18 @@ class KasirController extends Controller
             $this->setupMidtrans();
             $status = \Midtrans\Transaction::status($sale->kode);
             $txStatus = $status->transaction_status ?? '';
-            if (in_array($txStatus, ['settlement', 'capture'])) {
+            if ($this->isMidtransPaid($status)) {
+                if (! $this->midtransAmountMatches($status, (int) $sale->total)) {
+                    Log::warning('Midtrans amount mismatch on kasir confirm', [
+                        'sale_id' => $sale->id,
+                        'order_id' => $sale->kode,
+                        'expected' => (int) $sale->total,
+                        'actual' => (int) round((float) ($status->gross_amount ?? 0)),
+                    ]);
+
+                    return response()->json(['ok' => false, 'error' => 'Nominal pembayaran tidak sesuai.'], 400);
+                }
+
                 $sale->update(['status_pembayaran' => 'settlement']);
                 return response()->json(['ok' => true]);
             }
@@ -233,9 +248,13 @@ class KasirController extends Controller
         }
     }
 
-    public function reportExportPdf()
+    public function reportExportPdf(Request $request)
     {
-        $date = request('date', today()->toDateString());
+        $validated = $request->validate([
+            'date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $date = $validated['date'] ?? today()->toDateString();
 
         $sales = Sale::whereDate('created_at', $date)->get();
         $reservations = Reservation::whereDate('tanggal_reservasi', $date)
@@ -288,7 +307,10 @@ class KasirController extends Controller
 
         $html = view('backend.kasir.pdf_report', compact('dailySalesItems', 'allReservations', 'date'))->render();
 
-        $dompdf = new \Dompdf\Dompdf();
+        $options = new \Dompdf\Options();
+        $options->setIsRemoteEnabled(false);
+
+        $dompdf = new \Dompdf\Dompdf($options);
         $dompdf->loadHtml($html);
         $dompdf->setPaper('A4', 'landscape');
         $dompdf->render();

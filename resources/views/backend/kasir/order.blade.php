@@ -650,6 +650,15 @@
             }
         }
 
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         function renderCart() {
             const container = document.getElementById('orderItemsContainer');
             container.innerHTML = '';
@@ -662,16 +671,16 @@
                     const html = `
                         <div class="order-card">
                             <div class="oc-header">
-                                <span class="oc-name">${item.name}</span>
+                                <span class="oc-name">${escapeHtml(item.name)}</span>
                                 <div class="oc-qty-control">
                                     <button class="qty-btn" onclick="updateQty(${index}, -1)">-</button>
-                                    <span style="font-size:13px; font-weight:600;">${item.qty}</span>
+                                    <span style="font-size:13px; font-weight:600;">${parseInt(item.qty, 10) || 1}</span>
                                     <button class="qty-btn" onclick="updateQty(${index}, 1)">+</button>
                                 </div>
                             </div>
                             <div class="oc-price">${formatIDR(item.price)}</div>
                             <div class="oc-subtotal">Subtotal: ${formatIDR(itemTotal)}</div>
-                            <textarea class="dt-input" style="margin-top:8px; width:100%; resize:none;" rows="2" placeholder="Catatan..." oninput="updateOrderNotes(${index}, this.value)">${item.notes || ''}</textarea>
+                            <textarea class="dt-input" style="margin-top:8px; width:100%; resize:none;" rows="2" placeholder="Catatan..." oninput="updateOrderNotes(${index}, this.value)">${escapeHtml(item.notes || '')}</textarea>
                             <span class="btn-trash" onclick="removeItem(${index})">🗑️</span>
                         </div>
                     `;
@@ -893,10 +902,12 @@
             const itemsContainer = document.getElementById('strukItems');
             itemsContainer.innerHTML = '';
             cart.forEach(item => {
+                const safeName = escapeHtml(item.name);
+                const safeNotes = item.notes ? ' (' + escapeHtml(item.notes) + ')' : '';
                 const html = `
                     <div class="struk-item-row">
-                        <div style="width:20px;">${item.qty}</div>
-                        <div class="item-name">${item.name}${item.notes ? ' (' + item.notes + ')' : ''}</div>
+                        <div style="width:20px;">${parseInt(item.qty, 10) || 1}</div>
+                        <div class="item-name">${safeName}${safeNotes}</div>
                         <div class="item-price">${formatIDR(item.price * item.qty)}</div>
                     </div>
                 `;
